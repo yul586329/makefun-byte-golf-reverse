@@ -1,31 +1,31 @@
-import {spawnSync} from 'node:child_process';
-import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {fileURLToPath} from 'node:url';
-const dir=path.dirname(fileURLToPath(import.meta.url));
-let pass=0,fail=0;
-function run(input,argFile){
-  const args=[path.join(dir,'main.ts')];
-  if(argFile){const f=path.join(os.tmpdir(),'b4-'+process.pid+'-'+Math.random()+'.txt');fs.writeFileSync(f,input);args.push(f);
-    const r=spawnSync(process.execPath,args);fs.unlinkSync(f);return r;}
-  return spawnSync(process.execPath,args,{input});
-}
-function eq(name,input,expected,argFile=false){
-  const r=run(input,argFile);const got=r.stdout;
-  const exp=Buffer.isBuffer(expected)?expected:Buffer.from(expected);
-  if(r.status===0&&got.equals(exp)){pass++;console.log('ok',name)}
-  else{fail++;console.log('FAIL',name,'status',r.status,'got',JSON.stringify(got.toString()),'exp',JSON.stringify(exp.toString()),r.stderr.toString())}
-}
-function done(){console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0)}
+import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-eq('basic trailing','abc\ndef\n','cba\nfed\n');
-eq('no trailing','abc\ndef','cba\nfed');
-eq('empty','','');
-eq('single newline','\n','\n');
-eq('blank lines','ab\n\ncd\n','ba\n\ndc\n');
-eq('emoji code points','a\u{1F600}b\n\u{1F1E6}\u{1F1E7}x','b\u{1F600}a\nx\u{1F1E7}\u{1F1E6}');
-eq('combining marks are code points','e\u0301!','!\u0301e');
-eq('spaces preserved',' a b \n',' b a \n');
-eq('unicode','héllo\n你好世界','olléh\n界世好你');
-eq('only spaces','   ','   ');
-console.log('bytes',fs.statSync(path.join(dir,'main.ts')).size);
-done();
+const main = fileURLToPath(new URL('./main.ts', import.meta.url));
+assert.ok(readFileSync(main).length <= 110, 'main.ts must be <= 110 bytes');
+
+function run(input) {
+  const res = spawnSync(process.execPath, [main], { input: Buffer.from(input) });
+  assert.equal(res.status, 0, res.stderr?.toString());
+  return res.stdout.toString();
+}
+
+const cases = [
+  ['', ''],
+  ['abc', 'cba'], // no trailing newline: none added
+  ['abc\n', 'cba\n'], // trailing newline kept, no extra line
+  ['abc\nde\n', 'cba\ned\n'],
+  ['abc\r\nde\r\n', 'cba\r\ned\r\n'], // CRLF kept in place
+  ['\n\n', '\n\n'], // empty lines
+  ['a\n\nb', 'a\n\nb'],
+  ['a😀b\n', 'b😀a\n'], // surrogate pair moves as one code point
+  ['e\u0301x', 'x\u0301e'], // combining mark is its own code point
+  ['  ab \n', ' ba  \n'], // spaces are ordinary characters
+];
+
+for (const [input, expected] of cases) {
+  assert.equal(run(input), expected, JSON.stringify(input));
+}
+console.log(`byte-golf-reverse: ${cases.length} cases passed, main.ts ${readFileSync(main).length} bytes`);
