@@ -1,0 +1,1 @@
+f=require('fs');f.writeSync(1,(f.readFileSync(0)+'').split`\n`.map(l=>[...l].reverse().join``).join`\n`)
